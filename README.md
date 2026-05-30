@@ -25,7 +25,7 @@ Hệ thống phù hợp cho các ứng dụng như quản lý điểm danh nhân
     -   Stream video nhận diện khuôn mặt theo thời gian thực (`/video_feed`).
 
 ---
-
+ArcFace,Cosine Similarity,Threshold = 0.5 
 ## Cấu trúc thư mục
 
 ```
@@ -209,3 +209,246 @@ Chi tiết kỹ thuật
    users: Lưu thông tin người dùng (id, name, created_at).
    face_images: Lưu đường dẫn ảnh khuôn mặt (id, user_id, image_path, created_at).
    attendance_status: Lưu trạng thái điểm danh gần nhất (user_id, last_event, last_time).
+
+---
+
+## Streamlit Web UI
+
+Dự án đã bổ sung giao diện quản lý đơn giản bằng Streamlit trong file `streamlit_app.py`.
+
+Giao diện này gọi trực tiếp các API FastAPI đang chạy tại:
+
+```text
+http://127.0.0.1:8080
+```
+
+### Chức năng
+
+- Dashboard:
+  - Kiểm tra trạng thái server FastAPI.
+  - Hiển thị tổng số users.
+  - Hiển thị tổng số điểm danh hôm nay.
+  - Hiển thị link Swagger UI.
+  - Hiển thị link video feed.
+- Users:
+  - Gọi API `GET /users`.
+  - Hiển thị danh sách users bằng bảng.
+  - Cho phép chọn user để xem đường dẫn ảnh khuôn mặt qua API `GET /user/{user_id}/faces`.
+- Register Face:
+  - Nhập User ID.
+  - Nhập họ tên.
+  - Upload nhiều ảnh khuôn mặt.
+  - Gửi multipart/form-data đến API `POST /register_face`.
+- Live Camera:
+  - Hiển thị stream camera từ `GET /video_feed`.
+- Today Attendance:
+  - Gọi API `GET /today_attendance`.
+  - Hiển thị dữ liệu điểm danh hôm nay bằng bảng.
+  - Có nút Refresh.
+- Attendance History:
+  - Chọn ngày bằng date picker.
+  - Gọi API `GET /attendance/{date}`.
+  - Hiển thị bảng điểm danh theo ngày.
+  - Có nút Download CSV khi có dữ liệu.
+
+### Cài đặt thêm thư viện
+
+Nếu môi trường chưa có Streamlit, cài đặt:
+
+```bash
+pip install streamlit requests pandas
+```
+
+### Cách chạy
+
+Chạy backend FastAPI trước:
+
+```bash
+python main.py
+```
+
+Backend sẽ chạy tại:
+
+```text
+http://127.0.0.1:8080
+```
+
+Mở terminal khác và chạy giao diện Streamlit:
+
+```bash
+streamlit run streamlit_app.py
+```
+
+Giao diện Streamlit thường được mở tại:
+
+```text
+http://localhost:8501
+```
+
+### Lưu ý
+
+- Backend FastAPI phải chạy trước thì giao diện Streamlit mới lấy dữ liệu được.
+- Nếu `dataset` đang rỗng, user có sẵn trong database có thể không nhận diện được do thiếu ảnh khuôn mặt gốc.
+- Stream camera cần camera laptop hoặc USB camera.
+
+---
+
+## Quy trình điểm danh
+
+### 1. Chạy backend FastAPI
+
+Mở terminal tại thư mục dự án và chạy:
+
+```bash
+python main.py
+```
+
+Backend sẽ chạy tại:
+
+```text
+http://127.0.0.1:8080
+```
+
+Không tắt terminal này trong lúc sử dụng hệ thống.
+
+### 2. Chạy giao diện Streamlit
+
+Mở terminal khác và chạy:
+
+```bash
+streamlit run streamlit_app.py
+```
+
+Truy cập giao diện tại:
+
+```text
+http://localhost:8501
+```
+
+### 3. Đăng ký khuôn mặt
+
+Vào menu `Register Face`, sau đó nhập:
+
+- User ID, ví dụ: `NV001`
+- Họ tên, ví dụ: `Nguyen Van A`
+- Upload nhiều ảnh khuôn mặt
+
+Yêu cầu ảnh:
+
+- Ảnh rõ mặt.
+- Đủ sáng.
+- Mỗi ảnh nên chỉ có một khuôn mặt.
+- Nên upload 3-5 ảnh cho mỗi người để nhận diện ổn định hơn.
+
+Sau khi bấm `Đăng ký`, hệ thống sẽ:
+
+- Lưu user vào SQLite.
+- Lưu ảnh vào thư mục `dataset`.
+- Lưu đường dẫn ảnh vào bảng `face_images`.
+- Load lại dữ liệu nhận diện khuôn mặt.
+
+### 4. Kiểm tra danh sách user
+
+Vào menu `Users` để xem danh sách người dùng đã đăng ký.
+
+Có thể chọn từng user để xem các đường dẫn ảnh khuôn mặt đã lưu.
+
+### 5. Bắt đầu điểm danh
+
+Vào menu `Live Camera`.
+
+Giao diện sẽ hiển thị luồng camera từ:
+
+```text
+http://127.0.0.1:8080/video_feed
+```
+
+Khi camera nhìn thấy khuôn mặt đã đăng ký, hệ thống sẽ:
+
+- Phát hiện khuôn mặt trong frame.
+- Trích xuất embedding khuôn mặt bằng InsightFace.
+- So sánh embedding với dữ liệu đã đăng ký.
+- Nếu độ tương đồng lớn hơn `FACE_RECOGNITION_THRESHOLD`, hệ thống xem là nhận diện thành công.
+- Ghi dữ liệu điểm danh vào file CSV trong thư mục `attendance_logs`.
+
+### 6. Xem điểm danh hôm nay
+
+Vào menu `Today Attendance`.
+
+Bấm `Refresh` để tải lại dữ liệu mới nhất.
+
+Dữ liệu được lấy từ API:
+
+```text
+GET /today_attendance
+```
+
+File CSV tương ứng có dạng:
+
+```text
+attendance_logs/attendance_YYYY-MM-DD.csv
+```
+
+### 7. Xem lịch sử điểm danh
+
+Vào menu `Attendance History`.
+
+Chọn ngày cần xem bằng date picker.
+
+Dữ liệu được lấy từ API:
+
+```text
+GET /attendance/{date}
+```
+
+Nếu có dữ liệu, giao diện sẽ hiển thị bảng điểm danh và cho phép tải file CSV.
+
+### Lưu ý về check-in/check-out
+
+Code hiện tại đang ghi sự kiện điểm danh là:
+
+```python
+event_type = "check"
+```
+
+Do đó cột `Event` trong file CSV hiện có thể là `check`, chưa tự động phân biệt `check-in` và `check-out`.
+
+Để quy trình chuẩn hơn, cần sửa logic thành:
+
+- Lần nhận diện đầu tiên là `check-in`.
+- Lần nhận diện kế tiếp là `check-out`.
+- Hai lần ghi nhận cách nhau tối thiểu `ATTENDANCE_INTERVAL_MINUTES`.
+
+Lệnh xóa user id 2 : 
+cd d:\DEMO\Facial_Recognition_Attendance_System
+venv\Scripts\activate
+python
+
+
+code : 
+import sqlite3
+
+conn = sqlite3.connect("attendance.db")
+cursor = conn.cursor()
+
+cursor.execute("DELETE FROM face_images WHERE user_id = ?", ("1",))
+cursor.execute("DELETE FROM attendance_status WHERE user_id = ?", ("1",))
+cursor.execute("DELETE FROM users WHERE id = ?", ("1",))
+
+conn.commit()
+conn.close()
+
+kiem tra 
+conn = sqlite3.connect("attendance.db")
+cursor = conn.cursor()
+
+cursor.execute("SELECT * FROM users")
+print(cursor.fetchall())
+
+cursor.execute("SELECT * FROM face_images")
+print(cursor.fetchall())
+
+cursor.execute("SELECT * FROM attendance_status")
+print(cursor.fetchall())
+
+conn.close()
